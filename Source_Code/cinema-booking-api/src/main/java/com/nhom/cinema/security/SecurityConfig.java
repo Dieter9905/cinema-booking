@@ -87,6 +87,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/bookings/*/cancel").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/bookings/*").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/bookings").authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/customers", "/api/customers/*").hasAnyRole("ADMIN", "STAFF")
                 .anyRequest().permitAll()
             )
             .exceptionHandling(e -> e
