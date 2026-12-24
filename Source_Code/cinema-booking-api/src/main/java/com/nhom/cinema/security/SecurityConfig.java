@@ -2,7 +2,8 @@ package com.nhom.cinema.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nhom.cinema.common.ApiResponse;
-import com.nhom.cinema.repository.AdminAccountRepository;
+import com.nhom.cinema.repository.CustomerRepository;
+import com.nhom.cinema.repository.StaffAccountRepository;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -20,9 +21,11 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
 
 /**
- * Chỉ các thao tác THÊM/SỬA/XÓA phim & suất chiếu mới cần đăng nhập quản trị (ROLE_ADMIN).
- * Toàn bộ API xem (GET) và API đặt vé của khách hàng vẫn công khai như trước (không ảnh hưởng
- * đến bộ Postman collection đã kiểm thử ở Tuần 2/3, chỉ cần gọi thêm 1 request đăng nhập đầu tiên).
+ * Phân quyền 3 vai trò: ADMIN (toàn quyền + quản lý tài khoản nhân viên), STAFF (bán vé tại quầy
+ * hộ khách hàng, check-in vé tại cửa), CUSTOMER (tự đặt/hủy/xem vé của chính mình).
+ * Toàn bộ API xem (GET phim/suất chiếu/phòng/thể loại) và đăng ký khách hàng vẫn công khai.
+ * Các API đặt vé (hold/pay/cancel/xem đơn) yêu cầu đăng nhập (bất kỳ vai trò nào) — quyền sở hữu
+ * trên từng đơn cụ thể được kiểm tra ở tầng controller (xem BookingController).
  */
 @Configuration
 public class SecurityConfig {
@@ -39,13 +42,20 @@ public class SecurityConfig {
     }
 
     @Bean
-    public UserDetailsService userDetailsService(AdminAccountRepository adminAccountRepository) {
-        return username -> adminAccountRepository.findByUsername(username)
+    public UserDetailsService userDetailsService(StaffAccountRepository staffAccountRepository,
+                                                   CustomerRepository customerRepository) {
+        return username -> staffAccountRepository.findByUsername(username)
                 .map(acc -> org.springframework.security.core.userdetails.User
                         .withUsername(acc.getUsername())
                         .password(acc.getPasswordHash())
-                        .roles("ADMIN")
+                        .roles(acc.getRole().name())
                         .build())
+                .or(() -> customerRepository.findByEmailForAuth(username)
+                        .map(cus -> org.springframework.security.core.userdetails.User
+                                .withUsername(cus.getEmail())
+                                .password(cus.getPasswordHash())
+                                .roles("CUSTOMER")
+                                .build()))
                 .orElseThrow(() -> new UsernameNotFoundException("Sai tên đăng nhập hoặc mật khẩu"));
     }
 
@@ -67,11 +77,21 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PUT, "/api/movies/**", "/api/showtimes/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.PATCH, "/api/movies/**", "/api/showtimes/**").hasRole("ADMIN")
                 .requestMatchers(HttpMethod.DELETE, "/api/movies/**", "/api/showtimes/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.POST, "/api/staff/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/staff/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.DELETE, "/api/staff/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.PATCH, "/api/tickets/**").hasAnyRole("ADMIN", "STAFF")
+                .requestMatchers(HttpMethod.GET, "/api/showtimes/*/tickets").hasAnyRole("ADMIN", "STAFF")
+                .requestMatchers(HttpMethod.POST, "/api/showtimes/*/hold").authenticated()
+                .requestMatchers(HttpMethod.POST, "/api/bookings/*/pay").authenticated()
+                .requestMatchers(HttpMethod.POST, "/api/bookings/*/cancel").authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/bookings/*").authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/bookings").authenticated()
                 .anyRequest().permitAll()
             )
             .exceptionHandling(e -> e
                 .authenticationEntryPoint((req, res, ex) -> writeError(res, HttpStatus.UNAUTHORIZED,
-                        "Vui lòng đăng nhập quản trị để thực hiện thao tác này"))
+                        "Vui lòng đăng nhập để thực hiện thao tác này"))
                 .accessDeniedHandler((req, res, ex) -> writeError(res, HttpStatus.FORBIDDEN,
                         "Tài khoản hiện tại không có quyền thực hiện thao tác này"))
             );

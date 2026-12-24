@@ -13,7 +13,7 @@
 -- =====================================================================
 
 DROP TABLE IF EXISTS ticket, booking, customer, showtime, seat, seat_type,
-                     room, movie_genre, movie, genre, admin_account CASCADE;
+                     room, movie_genre, movie, genre, staff_account CASCADE;
 
 -- ---------------------------------------------------------------------
 -- 1. THỂ LOẠI PHIM
@@ -24,13 +24,14 @@ CREATE TABLE genre (
 );
 
 -- ---------------------------------------------------------------------
--- 1b. TÀI KHOẢN QUẢN TRỊ (đăng nhập để thêm/sửa/xóa phim & suất chiếu)
+-- 1b. TÀI KHOẢN NHÂN VIÊN RẠP (ADMIN: quản trị toàn quyền | STAFF: quầy vé)
 -- ---------------------------------------------------------------------
-CREATE TABLE admin_account (
-    admin_id       INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+CREATE TABLE staff_account (
+    staff_id       INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     username       VARCHAR(50)  NOT NULL UNIQUE,
     password_hash  VARCHAR(100) NOT NULL,         -- BCrypt
     full_name      VARCHAR(100) NOT NULL,
+    role           VARCHAR(20)  NOT NULL DEFAULT 'STAFF' CHECK (role IN ('ADMIN','STAFF')),
     created_at     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
@@ -130,11 +131,12 @@ CREATE INDEX idx_showtime_movie     ON showtime (movie_id, start_time);
 -- 8. KHÁCH HÀNG
 -- ---------------------------------------------------------------------
 CREATE TABLE customer (
-    customer_id  INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-    full_name    VARCHAR(100) NOT NULL,
-    email        VARCHAR(100) NOT NULL UNIQUE,
-    phone        VARCHAR(15)  NOT NULL UNIQUE,
-    created_at   TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
+    customer_id    INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    full_name      VARCHAR(100) NOT NULL,
+    email          VARCHAR(100) NOT NULL UNIQUE,
+    phone          VARCHAR(15)  NOT NULL UNIQUE,
+    password_hash  VARCHAR(100) NOT NULL,         -- BCrypt, khách tự đăng ký mật khẩu
+    created_at     TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- ---------------------------------------------------------------------
@@ -170,6 +172,7 @@ CREATE TABLE ticket (
     seat_id      INT           NOT NULL,
     price        NUMERIC(10,0) NOT NULL,
     status       VARCHAR(20)   NOT NULL DEFAULT 'HOLDING',
+    checked_in_at TIMESTAMP    NULL,              -- NULL = chưa check-in; có giờ = nhân viên đã soát vé ở cửa
     CONSTRAINT uq_ticket_showtime_seat UNIQUE (showtime_id, seat_id),
     CONSTRAINT chk_ticket_status CHECK (status IN ('HOLDING','BOOKED')),
     CONSTRAINT fk_ticket_booking  FOREIGN KEY (booking_id)  REFERENCES booking (booking_id) ON DELETE CASCADE,
@@ -182,9 +185,12 @@ CREATE TABLE ticket (
 --                          DỮ LIỆU MẪU (DML)
 -- =====================================================================
 
--- Tài khoản quản trị mặc định: username = admin / mật khẩu = Admin@123 (đổi sau khi đăng nhập lần đầu)
-INSERT INTO admin_account (username, password_hash, full_name) VALUES
- ('admin', '$2a$10$QekPDVprFVcS08SCkaEs7eMNN/SPpQnn.PTsJfHJcYrRuN5uMwcJG', 'Quản trị viên rạp');
+-- Tài khoản nhân viên mặc định (đổi mật khẩu sau khi đăng nhập lần đầu):
+--   admin    / Admin@123 -> role ADMIN  (toàn quyền, kể cả CRUD phim/suất chiếu & quản lý tài khoản nhân viên)
+--   nhanvien / Staff@123 -> role STAFF  (quầy vé: tra cứu khách, giữ/thanh toán/hủy vé hộ khách, soát vé)
+INSERT INTO staff_account (username, password_hash, full_name, role) VALUES
+ ('admin', '$2a$10$QekPDVprFVcS08SCkaEs7eMNN/SPpQnn.PTsJfHJcYrRuN5uMwcJG', 'Quản trị viên rạp', 'ADMIN'),
+ ('nhanvien', '$2a$10$jYGpnO1AsgCIpq368gZDEe6qztfy906DvqEXHbTCLZw./7Uj6Ua1C', 'Nhân viên quầy vé', 'STAFF');
 
 INSERT INTO genre (name) VALUES
  ('Hành động'), ('Hoạt hình'), ('Kinh dị'), ('Tình cảm'), ('Hài'),
@@ -238,10 +244,11 @@ INSERT INTO showtime (movie_id, room_id, start_time, end_time, base_price) VALUE
  (4, 3, CURRENT_DATE + 1 + TIME '09:30', CURRENT_DATE + 1 + TIME '11:20', 120000),
  (2, 3, CURRENT_DATE + 1 + TIME '19:00', CURRENT_DATE + 1 + TIME '21:23', 140000);
 
-INSERT INTO customer (full_name, email, phone) VALUES
- ('Nguyễn Văn An',  'an.nguyen@gmail.com',  '0901234567'),
- ('Trần Thị Bình',  'binh.tran@gmail.com',  '0912345678'),
- ('Lê Hoàng Cường', 'cuong.le@gmail.com',   '0987654321');
+-- Cả 3 khách mẫu dùng chung 1 mật khẩu để tiện test: Khach@123 (BCrypt hash giống nhau)
+INSERT INTO customer (full_name, email, phone, password_hash) VALUES
+ ('Nguyễn Văn An',  'an.nguyen@gmail.com',  '0901234567', '$2a$10$bTl5L5vTLMW4Y3kQTLCzt.7sw4VaATmSKfz3wMOowIzFuTRs6Q1Ky'),
+ ('Trần Thị Bình',  'binh.tran@gmail.com',  '0912345678', '$2a$10$bTl5L5vTLMW4Y3kQTLCzt.7sw4VaATmSKfz3wMOowIzFuTRs6Q1Ky'),
+ ('Lê Hoàng Cường', 'cuong.le@gmail.com',   '0987654321', '$2a$10$bTl5L5vTLMW4Y3kQTLCzt.7sw4VaATmSKfz3wMOowIzFuTRs6Q1Ky');
 
 -- 1 đơn đã thanh toán (2 ghế VIP), 1 đơn giữ ghế đã quá hạn (ứng dụng sẽ tự dọn khi chạy)
 INSERT INTO booking (booking_code, customer_id, showtime_id, status, total_amount, hold_expires_at, paid_at) VALUES

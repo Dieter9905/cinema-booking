@@ -194,6 +194,83 @@ public class BookingRepository {
         return query(BASE_SELECT + " WHERE b.customer_id = ? ORDER BY b.created_at DESC", customerId);
     }
 
+    /** Danh sách vé của 1 suất chiếu (mã ghế, khách, đơn, trạng thái, giờ check-in) -> màn hình soát vé cửa. */
+    public List<Ticket> findTicketsOfShowtime(int showtimeId) {
+        String sql = "SELECT t.ticket_id, t.booking_id, c.full_name AS customer_name, t.seat_id, "
+                   + "s.seat_row, s.seat_number, st.code, t.price, t.status, t.checked_in_at "
+                   + "FROM ticket t "
+                   + "JOIN booking b   ON b.booking_id = t.booking_id "
+                   + "JOIN customer c  ON c.customer_id = b.customer_id "
+                   + "JOIN seat s      ON s.seat_id = t.seat_id "
+                   + "JOIN seat_type st ON st.seat_type_id = s.seat_type_id "
+                   + "WHERE t.showtime_id = ? "
+                   + "ORDER BY s.seat_row, s.seat_number";
+        List<Ticket> list = new ArrayList<>();
+        try (Connection con = dataSource.getConnection();
+             PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setInt(1, showtimeId);
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) list.add(mapTicketWithBooking(rs));
+            }
+            return list;
+        } catch (SQLException e) {
+            throw new DataAccessFailureException("Lỗi truy vấn danh sách vé của suất chiếu", e);
+        }
+    }
+
+    /** Lấy 1 vé theo id (kèm trạng thái) để service kiểm tra trước khi check-in. */
+    public Optional<Ticket> findTicketById(int ticketId) {
+        String sql = "SELECT t.ticket_id, t.booking_id, c.full_name AS customer_name, t.seat_id, "
+                   + "s.seat_row, s.seat_number, st.code, t.price, t.status, t.checked_in_at "
+                   + "FROM ticket t "
+                   + "JOIN booking b   ON b.booking_id = t.booking_id "
+                   + "JOIN customer c  ON c.customer_id = b.customer_id "
+                   + "JOIN seat s      ON s.seat_id = t.seat_id "
+                   + "JOIN seat_type st ON st.seat_type_id = s.seat_type_id "
+                   + "WHERE t.ticket_id = ?";
+        try (Connection con = dataSource.getConnection();
+             PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setInt(1, ticketId);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(mapTicketWithBooking(rs)) : Optional.empty();
+            }
+        } catch (SQLException e) {
+            throw new DataAccessFailureException("Lỗi truy vấn vé id = " + ticketId, e);
+        }
+    }
+
+    /**
+     * Check-in vé tại cửa: chỉ cho phép khi vé đang BOOKED và chưa check-in trước đó.
+     * @return true nếu vừa check-in thành công, false nếu vé không hợp lệ / đã check-in rồi
+     */
+    public boolean checkinTicket(int ticketId, LocalDateTime now) {
+        String sql = "UPDATE ticket SET checked_in_at = ? "
+                   + "WHERE ticket_id = ? AND status = 'BOOKED' AND checked_in_at IS NULL";
+        try (Connection con = dataSource.getConnection();
+             PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setTimestamp(1, Timestamp.valueOf(now));
+            ps.setInt(2, ticketId);
+            return ps.executeUpdate() > 0;
+        } catch (SQLException e) {
+            throw new DataAccessFailureException("Lỗi check-in vé id = " + ticketId, e);
+        }
+    }
+
+    private Ticket mapTicketWithBooking(ResultSet rs) throws SQLException {
+        Ticket t = new Ticket();
+        t.setId(rs.getInt("ticket_id"));
+        t.setBookingId(rs.getInt("booking_id"));
+        t.setCustomerName(rs.getString("customer_name"));
+        t.setSeatId(rs.getInt("seat_id"));
+        t.setSeatCode(rs.getString("seat_row") + rs.getInt("seat_number"));
+        t.setSeatType(rs.getString("code"));
+        t.setPrice(rs.getBigDecimal("price"));
+        t.setStatus(rs.getString("status"));
+        Timestamp checkedIn = rs.getTimestamp("checked_in_at");
+        t.setCheckedInAt(checkedIn != null ? checkedIn.toLocalDateTime() : null);
+        return t;
+    }
+
     public boolean existsCode(String code) {
         try (Connection con = dataSource.getConnection();
              PreparedStatement ps = con.prepareStatement("SELECT 1 FROM booking WHERE booking_code = ?")) {

@@ -4,6 +4,7 @@ import com.nhom.cinema.dto.CustomerRequest;
 import com.nhom.cinema.exception.ResourceNotFoundException;
 import com.nhom.cinema.model.Customer;
 import com.nhom.cinema.repository.CustomerRepository;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
@@ -12,9 +13,11 @@ import java.util.List;
 public class CustomerService {
 
     private final CustomerRepository customerRepository;
+    private final PasswordEncoder passwordEncoder;
 
-    public CustomerService(CustomerRepository customerRepository) {
+    public CustomerService(CustomerRepository customerRepository, PasswordEncoder passwordEncoder) {
         this.customerRepository = customerRepository;
+        this.passwordEncoder = passwordEncoder;
     }
 
     public List<Customer> getAll() {
@@ -26,11 +29,16 @@ public class CustomerService {
                 .orElseThrow(() -> new ResourceNotFoundException("khách hàng", id));
     }
 
+    public Customer findByEmail(String email) {
+        return customerRepository.findByEmail(email)
+                .orElseThrow(() -> new ResourceNotFoundException("khách hàng", email));
+    }
+
     public Customer create(CustomerRequest req) {
         Customer c = new Customer();
         c.setFullName(req.fullName().trim());
         c.setEmail(req.email().trim().toLowerCase());
         c.setPhone(req.phone().trim());
-        return getById(customerRepository.insert(c));
+        return getById(customerRepository.insert(c, passwordEncoder.encode(req.password())));
     }
 }

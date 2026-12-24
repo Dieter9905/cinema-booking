@@ -51,13 +51,45 @@ public class CustomerRepository {
         }
     }
 
-    public int insert(Customer c) {
-        String sql = "INSERT INTO customer (full_name, email, phone) VALUES (?, ?, ?)";
+    /** Tra cứu khách hàng theo email KÈM password_hash — chỉ dùng để xác thực đăng nhập. */
+    public Optional<Customer> findByEmailForAuth(String email) {
+        String sql = "SELECT customer_id, full_name, email, phone, password_hash, created_at "
+                   + "FROM customer WHERE email = ?";
+        try (Connection con = dataSource.getConnection();
+             PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setString(1, email);
+            try (ResultSet rs = ps.executeQuery()) {
+                if (!rs.next()) return Optional.empty();
+                Customer c = mapRow(rs);
+                c.setPasswordHash(rs.getString("password_hash"));
+                return Optional.of(c);
+            }
+        } catch (SQLException e) {
+            throw new DataAccessFailureException("Lỗi truy vấn khách hàng theo email", e);
+        }
+    }
+
+    /** Tra cứu khách hàng theo email, KHÔNG gồm password_hash — dùng để xác định "khách đang đăng nhập là ai". */
+    public Optional<Customer> findByEmail(String email) {
+        try (Connection con = dataSource.getConnection();
+             PreparedStatement ps = con.prepareStatement(BASE_SELECT + " WHERE email = ?")) {
+            ps.setString(1, email);
+            try (ResultSet rs = ps.executeQuery()) {
+                return rs.next() ? Optional.of(mapRow(rs)) : Optional.empty();
+            }
+        } catch (SQLException e) {
+            throw new DataAccessFailureException("Lỗi truy vấn khách hàng theo email", e);
+        }
+    }
+
+    public int insert(Customer c, String passwordHash) {
+        String sql = "INSERT INTO customer (full_name, email, phone, password_hash) VALUES (?, ?, ?, ?)";
         try (Connection con = dataSource.getConnection();
              PreparedStatement ps = con.prepareStatement(sql, Statement.RETURN_GENERATED_KEYS)) {
             ps.setString(1, c.getFullName());
             ps.setString(2, c.getEmail());
             ps.setString(3, c.getPhone());
+            ps.setString(4, passwordHash);
             ps.executeUpdate();
             try (ResultSet keys = ps.getGeneratedKeys()) {
                 keys.next();

@@ -14,6 +14,7 @@ import com.nhom.cinema.model.SeatInfo;
 import com.nhom.cinema.model.SeatStatus;
 import com.nhom.cinema.model.Showtime;
 import com.nhom.cinema.model.ShowtimeStatus;
+import com.nhom.cinema.model.Ticket;
 import com.nhom.cinema.repository.BookingRepository;
 import com.nhom.cinema.repository.SeatRepository;
 import org.springframework.stereotype.Service;
@@ -190,6 +191,28 @@ public class BookingService {
         }
         bookingRepository.releaseBooking(bookingId, BookingStatus.CANCELLED);
         return getById(bookingId);
+    }
+
+    // ================================================================== SOÁT VÉ CỬA
+
+    /** Danh sách vé của 1 suất chiếu cho màn hình soát vé tại cửa (nhân viên/quản trị). */
+    public List<Ticket> getDoorList(int showtimeId) {
+        showtimeService.getById(showtimeId);
+        return bookingRepository.findTicketsOfShowtime(showtimeId);
+    }
+
+    /** Soát vé tại cửa: chỉ vé đã thanh toán (BOOKED) và chưa check-in mới hợp lệ. */
+    public Ticket checkinTicket(int ticketId) {
+        Ticket t = bookingRepository.findTicketById(ticketId)
+                .orElseThrow(() -> new ResourceNotFoundException("vé", ticketId));
+        if (t.getCheckedInAt() != null) {
+            throw new BusinessException("Vé đã được check-in trước đó");
+        }
+        if (!"BOOKED".equals(t.getStatus())) {
+            throw new BusinessException("Chỉ check-in được vé đã thanh toán");
+        }
+        bookingRepository.checkinTicket(ticketId, LocalDateTime.now());
+        return bookingRepository.findTicketById(ticketId).orElseThrow();
     }
 
     // ================================================================== TRA CỨU
