@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CinemaBooking — Đặt vé xem phim</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%F0%9F%8E%AC%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a href="#/" class="brand">🎬 Cinema<span>Booking</span></a>
+    <nav class="main-nav" id="mainNav">
+      <a href="#/" data-route="/">Trang chủ</a>
+      <a href="#/my-tickets" data-route="/my-tickets">Vé của tôi</a>
+      <div class="nav-dropdown" id="adminNavDropdown" hidden>
+        <button class="nav-dropdown-btn" type="button">Quản trị ▾</button>
+        <div class="nav-dropdown-menu">
+          <a href="#/admin/movies">Quản lý phim</a>
+          <a href="#/admin/showtimes">Quản lý suất chiếu</a>
+          <a href="#/admin/rooms">Phòng chiếu</a>
+        </div>
+      </div>
+    </nav>
+    <div class="customer-slot" id="customerSlot"></div>
+    <div class="admin-slot" id="adminSlot"></div>
+    <button class="hamburger" id="hamburgerBtn" aria-label="Menu" type="button">☰</button>
+  </div>
+</header>
+
+<main id="app" class="app"></main>
+
+<footer class="site-footer">
+  <p>Đề Tài 6 — Hệ Thống REST API Quản Lý Đặt Vé Xem Phim &amp; Sơ Đồ Ghế Ngồi · Chuyên đề Java · Nhóm: Huỳnh Tuấn Đạt &amp; Tô Văn Minh Nhật</p>
+</footer>
+
+<div id="modalRoot" class="modal-root" hidden></div>
+<div id="toastRoot" class="toast-root"></div>
+
+<script src="js/api.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
