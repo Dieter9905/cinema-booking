@@ -13,18 +13,20 @@
     <a href="#/" class="brand">🎬 Cinema<span>Booking</span></a>
     <nav class="main-nav" id="mainNav">
       <a href="#/" data-route="/">Trang chủ</a>
-      <a href="#/my-tickets" data-route="/my-tickets">Vé của tôi</a>
-      <div class="nav-dropdown" id="adminNavDropdown" hidden>
+      <a href="#/my-tickets" data-route="/my-tickets" data-role="CUSTOMER">Vé của tôi</a>
+      <a href="#/counter" data-route="/counter" data-role="STAFF,ADMIN">Quầy vé</a>
+      <a href="#/checkin" data-route="/checkin" data-role="STAFF,ADMIN">Check-in vé</a>
+      <div class="nav-dropdown" id="adminNavDropdown" data-role="ADMIN" hidden>
         <button class="nav-dropdown-btn" type="button">Quản trị ▾</button>
         <div class="nav-dropdown-menu">
           <a href="#/admin/movies">Quản lý phim</a>
           <a href="#/admin/showtimes">Quản lý suất chiếu</a>
           <a href="#/admin/rooms">Phòng chiếu</a>
+          <a href="#/admin/staff">Nhân viên</a>
         </div>
       </div>
     </nav>
-    <div class="customer-slot" id="customerSlot"></div>
-    <div class="admin-slot" id="adminSlot"></div>
+    <div class="account-slot" id="accountSlot"></div>
     <button class="hamburger" id="hamburgerBtn" aria-label="Menu" type="button">☰</button>
   </div>
 </header>

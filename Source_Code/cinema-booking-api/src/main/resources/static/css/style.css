@@ -64,20 +64,14 @@ img{max-width:100%;display:block}
 .nav-dropdown:hover .nav-dropdown-menu,.nav-dropdown.open .nav-dropdown-menu{display:block}
 .nav-dropdown-menu a{display:block;padding:9px 12px;border-radius:8px;font-size:.9rem;color:var(--text-muted)}
 .nav-dropdown-menu a:hover{background:var(--bg-card-hover);color:var(--text)}
-.customer-slot{display:flex;align-items:center;gap:10px}
+.account-slot{display:flex;align-items:center;gap:10px}
 .hamburger{display:none;background:none;border:none;color:var(--text);font-size:1.4rem;cursor:pointer}
 
-.chip-customer{display:flex;align-items:center;gap:8px;background:var(--bg-card);border:1px solid var(--border);padding:6px 12px 6px 8px;border-radius:999px;cursor:pointer;font-size:.85rem}
-.chip-customer:hover{border-color:var(--border-light)}
+.chip-account{display:flex;align-items:center;gap:8px;background:var(--bg-card);border:1px solid var(--border);padding:6px 12px 6px 8px;border-radius:999px;cursor:pointer;font-size:.85rem}
+.chip-account:hover{border-color:var(--border-light)}
 .chip-avatar{width:26px;height:26px;border-radius:50%;background:var(--accent);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:.8rem;color:#fff}
 .btn-login{background:var(--accent);color:#fff;border:none;padding:9px 16px;border-radius:999px;font-weight:700;font-size:.85rem;cursor:pointer}
 .btn-login:hover{background:var(--accent-hover)}
-.admin-slot{display:flex;align-items:center}
-.btn-admin-login{background:transparent;border:1px solid var(--border-light);color:var(--text-muted);padding:8px 14px 8px 10px;border-radius:999px;font-weight:600;font-size:.82rem;cursor:pointer;display:flex;align-items:center;gap:6px}
-.btn-admin-login:hover{color:var(--text);border-color:var(--gold)}
-.chip-admin{display:flex;align-items:center;gap:8px;background:var(--bg-card);border:1px solid var(--gold);padding:6px 12px 6px 8px;border-radius:999px;cursor:pointer;font-size:.85rem;color:var(--gold)}
-.chip-admin:hover{background:var(--bg-card-hover)}
-.chip-admin .chip-avatar{background:var(--gold);color:#241a00}
 
 /* ---------- Layout ---------- */
 .app{flex:1;max-width:1280px;margin:0 auto;padding:28px 20px 60px;width:100%}
@@ -256,6 +250,8 @@ td.wrap{white-space:normal;max-width:260px}
 .divider-text{display:flex;align-items:center;gap:10px;color:var(--text-faint);font-size:.74rem;margin:16px 0}
 .divider-text::before,.divider-text::after{content:"";flex:1;height:1px;background:var(--border)}
 .link-btn{background:none;border:none;color:var(--accent);cursor:pointer;font-size:.84rem;font-weight:600;padding:0}
+.counter-banner{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;background:rgba(59,130,246,.12);border:1px solid var(--info);border-radius:10px;padding:10px 16px;margin-bottom:18px;font-size:.86rem}
+.counter-banner b{color:var(--info)}
 
 @media(max-width:860px){
   .movie-detail{grid-template-columns:1fr}

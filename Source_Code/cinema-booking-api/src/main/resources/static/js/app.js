@@ -80,147 +80,218 @@ function confirmModal(message, confirmLabel = 'Xác nhận') {
   });
 }
 
-/* ---------------- Customer session (localStorage) ---------------- */
-const SESSION_KEY = 'cb_customer';
-function getCustomer() { try { return JSON.parse(localStorage.getItem(SESSION_KEY)); } catch { return null; } }
-function setCustomer(c) { localStorage.setItem(SESSION_KEY, JSON.stringify(c)); renderCustomerSlot(); }
-function clearCustomer() { localStorage.removeItem(SESSION_KEY); renderCustomerSlot(); }
+/* ---------------- Phiên đăng nhập hợp nhất (ADMIN / STAFF / CUSTOMER, cookie phía server) ----------------
+ * currentUser = { username, fullName, role } | null — luôn lấy từ GET /api/auth/me, không dùng localStorage.
+ * counterCustomer = khách hàng đang được nhân viên quầy vé chọn để bán vé hộ (chỉ có ý nghĩa với STAFF/ADMIN,
+ * sống trong bộ nhớ của tab hiện tại, mất khi tải lại trang — cố ý, đây chỉ là trạng thái tạm của một lượt bán).
+ */
+let currentUser = null;
+let counterCustomer = null;
 
-function renderCustomerSlot() {
-  const slot = document.getElementById('customerSlot');
-  const c = getCustomer();
-  if (!c) {
-    slot.innerHTML = `<button class="btn-login" id="btnPickCustomer">Chọn khách hàng</button>`;
-    document.getElementById('btnPickCustomer').addEventListener('click', () => openCustomerPicker());
-    return;
-  }
-  slot.innerHTML = `
-    <div class="chip-customer" id="chipCustomer">
-      <span class="chip-avatar">${h(c.fullName.charAt(0).toUpperCase())}</span>
-      <span>${h(c.fullName)}</span>
-    </div>`;
-  document.getElementById('chipCustomer').addEventListener('click', () => openCustomerPicker());
+function hasRole(...roles) { return !!currentUser && roles.includes(currentUser.role); }
+
+/** Những route cần vai trò gì — dùng chung cho cả nav hiển thị lẫn router guard. null = không giới hạn. */
+function routeRoles(path) {
+  if (path.startsWith('/admin')) return ['ADMIN'];
+  if (path === '/my-tickets') return ['CUSTOMER'];
+  if (path === '/counter' || path === '/checkin') return ['STAFF', 'ADMIN'];
+  return null;
 }
 
-function openCustomerPicker() {
-  renderPickerModal();
-  loadPickerList();
-}
-function renderPickerModal() {
-  const c = getCustomer();
-  openModal(`
-    <div class="modal-head"><h3>Tài khoản khách hàng</h3><button class="modal-close" data-close>×</button></div>
-    <div class="modal-body">
-      ${c ? `<p class="modal-text">Đang đăng nhập: <b>${h(c.fullName)}</b> (${h(c.email)})</p>
-             <button class="btn btn-block" id="btnLogout" style="margin-bottom:14px">Đăng xuất</button>
-             <div class="divider-text">hoặc chuyển khách hàng khác</div>` : `<p class="modal-text">Chọn khách hàng có sẵn hoặc đăng ký mới để đặt vé / xem lịch sử.</p>`}
-      <div id="pickerList" class="customer-picker-list"><div class="loading-state"><div class="spinner"></div>Đang tải...</div></div>
-      <div class="divider-text">đăng ký khách hàng mới</div>
-      <form id="newCustomerForm">
-        <div class="field"><label>Họ tên *</label><input name="fullName" required maxlength="100"></div>
-        <div class="field"><label>Email *</label><input name="email" type="email" required></div>
-        <div class="field"><label>Số điện thoại * (10 số, bắt đầu 0)</label><input name="phone" required pattern="0\\d{9}"></div>
-        <button class="btn btn-primary btn-block" type="submit">Đăng ký & đăng nhập</button>
-      </form>
-    </div>`, {});
-  $modalRoot.querySelector('[data-close]').addEventListener('click', closeModal);
-  const logoutBtn = document.getElementById('btnLogout');
-  if (logoutBtn) logoutBtn.addEventListener('click', () => { clearCustomer(); closeModal(); toast('ok', 'Đã đăng xuất'); });
-  document.getElementById('newCustomerForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const fd = new FormData(e.target);
-    try {
-      const created = await api.customers.create({ fullName: fd.get('fullName'), email: fd.get('email'), phone: fd.get('phone') });
-      setCustomer(created);
-      closeModal();
-      toast('ok', 'Đăng ký thành công, xin chào ' + created.fullName);
-    } catch (err) { toast('err', apiErrMsg(err)); }
+function applyNavVisibility() {
+  document.querySelectorAll('#mainNav [data-role]').forEach((el) => {
+    const roles = el.dataset.role.split(',');
+    el.hidden = !(currentUser && roles.includes(currentUser.role));
   });
 }
-async function loadPickerList() {
-  const box = document.getElementById('pickerList');
-  try {
-    const list = await api.customers.list();
-    if (!list.length) { box.innerHTML = `<p class="modal-text">Chưa có khách hàng nào.</p>`; return; }
-    box.innerHTML = list.map((c) => `
-      <div class="customer-picker-item" data-id="${c.id}">
-        <span>${h(c.fullName)}<br><span style="color:var(--text-muted);font-size:.76rem">${h(c.email)} · ${h(c.phone)}</span></span>
-        <span class="btn btn-sm">Chọn</span>
-      </div>`).join('');
-    box.querySelectorAll('.customer-picker-item').forEach((row) => row.addEventListener('click', () => {
-      const c = list.find((x) => String(x.id) === row.dataset.id);
-      setCustomer(c);
-      closeModal();
-      toast('ok', 'Xin chào ' + c.fullName);
-    }));
-  } catch (err) { box.innerHTML = `<p class="err">${h(apiErrMsg(err))}</p>`; }
-}
 
-/* ---------------- Admin session (server-side, cookie-based) ---------------- */
-let adminInfo = null;
-const ADMIN_ROUTE_PREFIX = '/admin';
-
-function renderAdminSlot() {
-  const slot = document.getElementById('adminSlot');
-  const dropdown = document.getElementById('adminNavDropdown');
-  dropdown.hidden = !adminInfo;
-  if (!adminInfo) {
-    slot.innerHTML = `<button class="btn-admin-login" id="btnAdminLogin">🔒 Quản trị</button>`;
-    document.getElementById('btnAdminLogin').addEventListener('click', () => openAdminLoginModal());
+function renderAccountSlot() {
+  const slot = document.getElementById('accountSlot');
+  if (!currentUser) {
+    slot.innerHTML = `<button class="btn-login" id="btnLogin">Đăng nhập</button>`;
+    document.getElementById('btnLogin').addEventListener('click', () => openLoginModal());
     return;
   }
-  slot.innerHTML = `<div class="chip-admin" id="chipAdmin"><span class="chip-avatar">${h(adminInfo.fullName.charAt(0).toUpperCase())}</span><span>${h(adminInfo.fullName)}</span></div>`;
-  document.getElementById('chipAdmin').addEventListener('click', async () => {
-    const ok = await confirmModal('Đăng xuất khỏi tài khoản quản trị "' + adminInfo.fullName + '"?', 'Đăng xuất');
+  const roleBadge = { ADMIN: ['badge-gold', 'Quản trị'], STAFF: ['badge-blue', 'Nhân viên'], CUSTOMER: ['badge-green', 'Khách hàng'] };
+  const [cls, label] = roleBadge[currentUser.role] || ['badge-gray', currentUser.role];
+  slot.innerHTML = `
+    <div class="chip-account" id="chipAccount">
+      <span class="chip-avatar">${h(currentUser.fullName.charAt(0).toUpperCase())}</span>
+      <span>${h(currentUser.fullName)}</span>
+      <span class="badge ${cls}">${label}</span>
+    </div>`;
+  document.getElementById('chipAccount').addEventListener('click', async () => {
+    const ok = await confirmModal('Đăng xuất khỏi tài khoản "' + currentUser.fullName + '"?', 'Đăng xuất');
     if (!ok) return;
     try { await api.auth.logout(); } catch {}
-    adminInfo = null;
-    renderAdminSlot();
-    toast('ok', 'Đã đăng xuất quản trị');
-    if (currentPath().startsWith(ADMIN_ROUTE_PREFIX)) location.hash = '#/';
+    currentUser = null;
+    counterCustomer = null;
+    renderAccountSlot();
+    applyNavVisibility();
+    toast('ok', 'Đã đăng xuất');
+    location.hash = '#/';
+    router();
   });
 }
 
-function openAdminLoginModal() {
-  openModal(`
-    <div class="modal-head"><h3>Đăng nhập quản trị</h3><button class="modal-close" data-close>×</button></div>
-    <div class="modal-body">
-      <p class="modal-text">Chỉ nhân viên rạp mới được thêm/sửa/xóa phim &amp; suất chiếu.</p>
-      <form id="adminLoginForm">
-        <div class="field"><label>Tên đăng nhập *</label><input name="username" required autofocus></div>
-        <div class="field"><label>Mật khẩu *</label><input name="password" type="password" required></div>
-        <div id="adminLoginErr" class="err" style="margin-bottom:10px"></div>
-        <button class="btn btn-primary btn-block" type="submit">Đăng nhập</button>
-      </form>
-    </div>`, { small: true });
-  $modalRoot.querySelector('[data-close]').addEventListener('click', closeModal);
-  document.getElementById('adminLoginForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const fd = new FormData(e.target);
-    const errBox = document.getElementById('adminLoginErr');
-    errBox.textContent = '';
-    try {
-      adminInfo = await api.auth.login(fd.get('username'), fd.get('password'));
-      renderAdminSlot();
-      closeModal();
-      toast('ok', 'Xin chào ' + adminInfo.fullName);
-    } catch (err) { errBox.textContent = apiErrMsg(err); }
-  });
-}
-
-/** Admin CRUD actions dùng hàm này thay vì toast thường, để tự động đăng xuất khi phiên hết hạn (401/403). */
+/** Dùng cho mọi thao tác API cần đăng nhập: khi 401/403, coi là hết phiên — dọn state, báo lỗi, điều hướng về nơi an toàn. */
 function handleAuthError(err) {
   toast('err', apiErrMsg(err));
   if (err instanceof ApiError && (err.status === 401 || err.status === 403)) {
-    adminInfo = null;
-    renderAdminSlot();
-    if (currentPath().startsWith(ADMIN_ROUTE_PREFIX)) location.hash = '#/';
+    currentUser = null;
+    counterCustomer = null;
+    renderAccountSlot();
+    applyNavVisibility();
+    if (routeRoles(currentPath())) location.hash = '#/';
   }
 }
 
-async function checkAdminSession() {
-  try { adminInfo = await api.auth.me(); } catch { adminInfo = null; }
-  renderAdminSlot();
+async function checkSession() {
+  try { currentUser = await api.auth.me(); } catch { currentUser = null; }
+  renderAccountSlot();
+  applyNavVisibility();
+}
+
+/** Modal đăng nhập / đăng ký hợp nhất cho cả 3 vai trò. opts.mode: 'login' | 'register'. opts.onSuccess: gọi lại sau khi đăng nhập/đăng ký thành công. */
+function openLoginModal(opts = {}) {
+  const mode = opts.mode || 'login';
+  openModal(`
+    <div class="modal-head"><h3>Tài khoản</h3><button class="modal-close" data-close>×</button></div>
+    <div class="modal-body">
+      <div class="tabs" id="authTabs" style="margin-bottom:18px">
+        <button type="button" class="tab ${mode === 'login' ? 'active' : ''}" data-tab="login">Đăng nhập</button>
+        <button type="button" class="tab ${mode === 'register' ? 'active' : ''}" data-tab="register">Đăng ký</button>
+      </div>
+      <div id="authTabBody"></div>
+    </div>`, {});
+  $modalRoot.querySelector('[data-close]').addEventListener('click', closeModal);
+  document.querySelectorAll('#authTabs .tab').forEach((t) => t.addEventListener('click', () => {
+    document.querySelectorAll('#authTabs .tab').forEach((x) => x.classList.toggle('active', x === t));
+    renderAuthTabBody(t.dataset.tab, opts.onSuccess);
+  }));
+  renderAuthTabBody(mode, opts.onSuccess);
+}
+function renderAuthTabBody(tab, onSuccess) {
+  const box = document.getElementById('authTabBody');
+  if (tab === 'login') {
+    box.innerHTML = `
+      <p class="modal-text">Nhân viên / quản trị đăng nhập bằng tên đăng nhập. Khách hàng đăng nhập bằng email.</p>
+      <form id="loginForm">
+        <div class="field"><label>Tên đăng nhập hoặc email *</label><input name="username" required autofocus></div>
+        <div class="field"><label>Mật khẩu *</label><input name="password" type="password" required></div>
+        <div id="loginErr" class="err" style="margin-bottom:10px"></div>
+        <button class="btn btn-primary btn-block" type="submit">Đăng nhập</button>
+      </form>`;
+    document.getElementById('loginForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const errBox = document.getElementById('loginErr');
+      errBox.textContent = '';
+      try {
+        currentUser = await api.auth.login(fd.get('username'), fd.get('password'));
+        renderAccountSlot(); applyNavVisibility();
+        closeModal();
+        toast('ok', 'Xin chào ' + currentUser.fullName);
+        if (onSuccess) onSuccess();
+      } catch (err) { errBox.textContent = apiErrMsg(err); }
+    });
+  } else {
+    box.innerHTML = `
+      <p class="modal-text">Đăng ký tài khoản khách hàng để đặt vé và xem lịch sử đặt vé.</p>
+      <form id="registerForm">
+        <div class="field"><label>Họ tên *</label><input name="fullName" required maxlength="100"></div>
+        <div class="field"><label>Email *</label><input name="email" type="email" required></div>
+        <div class="field"><label>Số điện thoại * (10 số, bắt đầu 0)</label><input name="phone" required pattern="0\\d{9}"></div>
+        <div class="field"><label>Mật khẩu * (tối thiểu 6 ký tự)</label><input name="password" type="password" required minlength="6"></div>
+        <div id="registerErr" class="err" style="margin-bottom:10px"></div>
+        <button class="btn btn-primary btn-block" type="submit">Đăng ký &amp; đăng nhập</button>
+      </form>`;
+    document.getElementById('registerForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const errBox = document.getElementById('registerErr');
+      errBox.textContent = '';
+      const email = fd.get('email'), password = fd.get('password');
+      try {
+        await api.customers.create({ fullName: fd.get('fullName'), email, phone: fd.get('phone'), password });
+        currentUser = await api.auth.login(email, password);
+        renderAccountSlot(); applyNavVisibility();
+        closeModal();
+        toast('ok', 'Đăng ký thành công, xin chào ' + currentUser.fullName);
+        if (onSuccess) onSuccess();
+      } catch (err) { errBox.textContent = apiErrMsg(err); }
+    });
+  }
+}
+
+/** Modal chọn / tạo khách hàng — dùng cho quầy vé (chọn khách để bán hộ) và cho nhân viên vào thẳng trang chọn ghế.
+ * Trả về Promise<customer|null> (null nếu người dùng đóng modal mà chưa chọn). */
+function openCustomerPickerModal() {
+  return new Promise((resolve) => {
+    openModal(`
+      <div class="modal-head"><h3>Chọn khách hàng</h3><button class="modal-close" data-close>×</button></div>
+      <div class="modal-body">
+        <input id="custSearch" placeholder="Tìm theo tên, email, số điện thoại...">
+        <div id="custPickerList" class="customer-picker-list" style="margin-top:12px">${loadingState()}</div>
+        <div class="divider-text">hoặc tạo khách hàng mới</div>
+        <form id="custCreateForm">
+          <div class="field"><label>Họ tên *</label><input name="fullName" required maxlength="100"></div>
+          <div class="field"><label>Email *</label><input name="email" type="email" required></div>
+          <div class="field"><label>Số điện thoại * (10 số, bắt đầu 0)</label><input name="phone" required pattern="0\\d{9}"></div>
+          <div class="field"><label>Mật khẩu ban đầu * (tối thiểu 6 ký tự)</label><input name="password" type="password" required minlength="6"></div>
+          <button class="btn btn-primary btn-block" type="submit">Tạo khách hàng &amp; chọn</button>
+        </form>
+      </div>`, {});
+    $modalRoot.querySelector('[data-close]').addEventListener('click', () => { closeModal(); resolve(null); });
+
+    let allCustomers = [];
+    const renderList = (keyword) => {
+      const box = document.getElementById('custPickerList');
+      if (!box) return;
+      const kw = (keyword || '').trim().toLowerCase();
+      const filtered = kw ? allCustomers.filter((c) => (c.fullName + c.email + c.phone).toLowerCase().includes(kw)) : allCustomers;
+      if (!filtered.length) { box.innerHTML = `<p class="modal-text">Không tìm thấy khách hàng nào.</p>`; return; }
+      box.innerHTML = filtered.map((c) => `
+        <div class="customer-picker-item" data-id="${c.id}">
+          <span>${h(c.fullName)}<br><span style="color:var(--text-muted);font-size:.76rem">${h(c.email)} · ${h(c.phone)}</span></span>
+          <span class="btn btn-sm">Chọn</span>
+        </div>`).join('');
+      box.querySelectorAll('.customer-picker-item').forEach((row) => row.addEventListener('click', () => {
+        const c = allCustomers.find((x) => String(x.id) === row.dataset.id);
+        closeModal();
+        resolve(c);
+      }));
+    };
+    (async () => {
+      try { allCustomers = await api.customers.list(); renderList(''); }
+      catch (err) {
+        const box = document.getElementById('custPickerList');
+        if (box) box.innerHTML = `<p class="err">${h(apiErrMsg(err))}</p>`;
+        handleAuthError(err);
+      }
+    })();
+    document.getElementById('custSearch').addEventListener('input', (e) => renderList(e.target.value));
+    document.getElementById('custCreateForm').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      try {
+        const created = await api.customers.create({ fullName: fd.get('fullName'), email: fd.get('email'), phone: fd.get('phone'), password: fd.get('password') });
+        closeModal();
+        toast('ok', 'Đã tạo khách hàng ' + created.fullName);
+        resolve(created);
+      } catch (err) { toast('err', apiErrMsg(err)); }
+    });
+  });
+}
+
+/** Banner nhỏ hiển thị trên trang chọn ghế khi nhân viên/quản trị đang bán vé hộ một khách hàng cụ thể. */
+function counterBannerHtml() {
+  if (!(counterCustomer && hasRole('STAFF', 'ADMIN'))) return '';
+  return `<div class="counter-banner"><span>🎟️ Đang bán vé cho khách: <b>${h(counterCustomer.fullName)}</b> (${h(counterCustomer.email)})</span><button type="button" class="btn btn-sm btn-ghost" id="btnCancelCounterSale">Đổi khách hàng</button></div>`;
+}
+function wireCounterBanner() {
+  const b = document.getElementById('btnCancelCounterSale');
+  if (b) b.addEventListener('click', () => { counterCustomer = null; router(); });
 }
 
 /* ---------------- Router ---------------- */
@@ -230,9 +301,12 @@ const routes = [
   { re: /^\/seats\/(\d+)$/, view: viewSeats },
   { re: /^\/booking\/(\d+)$/, view: viewBookingDetail },
   { re: /^\/my-tickets$/, view: viewMyTickets },
+  { re: /^\/counter$/, view: viewCounter },
+  { re: /^\/checkin$/, view: viewCheckin },
   { re: /^\/admin\/movies$/, view: viewAdminMovies },
   { re: /^\/admin\/showtimes$/, view: viewAdminShowtimes },
   { re: /^\/admin\/rooms$/, view: viewAdminRooms },
+  { re: /^\/admin\/staff$/, view: viewAdminStaff },
 ];
 
 function currentPath() {
@@ -240,11 +314,19 @@ function currentPath() {
 }
 function router() {
   const path = currentPath();
-  if (path.startsWith(ADMIN_ROUTE_PREFIX) && !adminInfo) {
-    toast('warn', 'Vui lòng đăng nhập quản trị để truy cập trang này');
-    location.hash = '#/';
-    openAdminLoginModal();
-    return;
+  const needed = routeRoles(path);
+  if (needed) {
+    if (!currentUser) {
+      toast('warn', 'Vui lòng đăng nhập để truy cập trang này');
+      location.hash = '#/';
+      openLoginModal();
+      return;
+    }
+    if (!needed.includes(currentUser.role)) {
+      toast('warn', 'Bạn không có quyền truy cập trang này');
+      location.hash = '#/';
+      return;
+    }
   }
   document.querySelectorAll('.main-nav a[data-route]').forEach((a) => a.classList.toggle('active', a.dataset.route === path));
   document.getElementById('mainNav').classList.remove('open');
@@ -260,10 +342,10 @@ function router() {
 }
 window.addEventListener('hashchange', router);
 window.addEventListener('DOMContentLoaded', async () => {
-  renderCustomerSlot();
+  renderAccountSlot();
   document.getElementById('hamburgerBtn').addEventListener('click', () => document.getElementById('mainNav').classList.toggle('open'));
   document.querySelectorAll('.nav-dropdown-btn').forEach((btn) => btn.addEventListener('click', () => btn.parentElement.classList.toggle('open')));
-  await checkAdminSession();
+  await checkSession();
   router();
 });
 
@@ -452,34 +534,47 @@ async function viewSeats(showtimeId) {
     document.getElementById('btnHold').addEventListener('click', onHoldClick);
   }
 
-  async function onHoldClick() {
-    let cust = getCustomer();
-    if (!cust) {
-      toast('warn', 'Vui lòng chọn khách hàng trước khi đặt vé');
-      openCustomerPicker();
-      return;
-    }
+  async function doHold(customerId) {
     const btn = document.getElementById('btnHold');
     btn.disabled = true; btn.textContent = 'Đang xử lý...';
+    const payload = { seats: [...selected.keys()] };
+    if (customerId) payload.customerId = customerId;
     try {
-      const booking = await api.booking.hold(showtimeId, { customerId: cust.id, seats: [...selected.keys()] });
+      const booking = await api.booking.hold(showtimeId, payload);
       toast('ok', 'Giữ ghế thành công, vui lòng thanh toán trong 5 phút');
       location.hash = '#/booking/' + booking.id;
     } catch (err) {
+      if (err instanceof ApiError && (err.status === 401 || err.status === 403)) { handleAuthError(err); return; }
       toast('err', apiErrMsg(err));
-      if (err.data && err.data.conflictSeats) {
-        err.data.conflictSeats.forEach((c) => selected.delete(c));
-      }
+      if (err.data && err.data.conflictSeats) err.data.conflictSeats.forEach((c) => selected.delete(c));
       try { map = await api.booking.seatMap(showtimeId); } catch {}
       renderGrid(); renderSummary();
-      btn.disabled = false;
+      if (document.getElementById('btnHold')) { document.getElementById('btnHold').disabled = false; }
     }
+  }
+
+  async function onHoldClick() {
+    if (!currentUser) {
+      toast('warn', 'Vui lòng đăng nhập để đặt vé');
+      openLoginModal({ onSuccess: onHoldClick });
+      return;
+    }
+    if (currentUser.role === 'CUSTOMER') { doHold(null); return; }
+    // STAFF/ADMIN: cần biết đang bán vé hộ khách hàng nào.
+    if (counterCustomer) { doHold(counterCustomer.id); return; }
+    const c = await openCustomerPickerModal();
+    if (!c) return;
+    counterCustomer = c;
+    const bannerSlot = document.getElementById('seatCounterBanner');
+    if (bannerSlot) { bannerSlot.innerHTML = counterBannerHtml(); wireCounterBanner(); }
+    doHold(c.id);
   }
 
   const priceChips = Object.entries(map.priceBySeatType || {}).map(([type, price]) => `<span class="genre-tag">${h(type)}: ${money(price)}</span>`).join('');
 
   $app.innerHTML = `
     <button type="button" class="btn btn-ghost btn-sm" style="margin-bottom:16px" id="btnBackFromSeats">← Quay lại</button>
+    <div id="seatCounterBanner">${counterBannerHtml()}</div>
     <div class="page-head"><div><h1>Chọn ghế</h1><p class="subtitle">${h(map.movieTitle)} · ${fmtDateTime(map.startTime)}</p></div></div>
     <div style="margin-bottom:18px">${priceChips}</div>
     <div class="seat-page-grid">
@@ -497,6 +592,7 @@ async function viewSeats(showtimeId) {
       </div>
       <div class="seat-summary" id="seatSummary"></div>
     </div>`;
+  wireCounterBanner();
   renderGrid();
   renderSummary();
   document.getElementById('btnBackFromSeats').addEventListener('click', () => history.back());
@@ -530,7 +626,7 @@ async function renderBooking(id) {
       ${b.status === 'HOLDING' ? `<div class="countdown"><div>Thời gian giữ ghế còn lại</div><div class="timer" id="countdownTimer">--:--</div></div>` : ''}
 
       <h3 style="margin-top:18px">Danh sách vé</h3>
-      ${b.tickets.map((t) => `<div class="ticket-row"><span>Ghế ${h(t.seatCode)} (${h(t.seatType)})</span><span>${money(t.price)}</span></div>`).join('')}
+      ${b.tickets.map((t) => `<div class="ticket-row"><span>Ghế ${h(t.seatCode)} (${h(t.seatType)})${t.checkedInAt ? ' · <span style="color:var(--success)">✓ đã vào rạp</span>' : ''}</span><span>${money(t.price)}</span></div>`).join('')}
       <div class="total-row"><span>Tổng tiền</span><span class="amt">${money(b.totalAmount)}</span></div>
 
       <div class="booking-actions">
@@ -544,14 +640,14 @@ async function renderBooking(id) {
   if (payBtn) payBtn.addEventListener('click', async () => {
     payBtn.disabled = true; payBtn.textContent = 'Đang xử lý...';
     try { await api.booking.pay(id); toast('ok', 'Thanh toán thành công'); renderBooking(id); }
-    catch (err) { toast('err', apiErrMsg(err)); payBtn.disabled = false; payBtn.textContent = 'Thanh toán ngay'; }
+    catch (err) { handleAuthError(err); payBtn.disabled = false; payBtn.textContent = 'Thanh toán ngay'; }
   });
   const cancelBtn = document.getElementById('btnCancel');
   if (cancelBtn) cancelBtn.addEventListener('click', async () => {
     const ok = await confirmModal('Bạn chắc chắn muốn hủy đơn này? Ghế sẽ được trả lại.', 'Hủy đơn');
     if (!ok) return;
     try { await api.booking.cancel(id); toast('ok', 'Đã hủy đơn'); renderBooking(id); }
-    catch (err) { toast('err', apiErrMsg(err)); }
+    catch (err) { handleAuthError(err); }
   });
 
   if (b.status === 'HOLDING' && b.remainingSeconds !== null && b.remainingSeconds !== undefined) {
@@ -568,18 +664,12 @@ async function renderBooking(id) {
   }
 }
 
-/* ================= VIEW: Vé của tôi ================= */
+/* ================= VIEW: Vé của tôi (chỉ CUSTOMER — router đã chặn vai trò khác) ================= */
 async function viewMyTickets() {
-  const cust = getCustomer();
-  if (!cust) {
-    $app.innerHTML = emptyState('🎫', 'Vui lòng chọn hoặc đăng ký khách hàng để xem lịch sử đặt vé.', `<button class="btn btn-primary" id="btnGoPick">Chọn khách hàng</button>`);
-    document.getElementById('btnGoPick').addEventListener('click', () => openCustomerPicker());
-    return;
-  }
-  $app.innerHTML = `<div class="page-head"><div><h1>Vé của tôi</h1><p class="subtitle">Khách hàng: ${h(cust.fullName)} · ${h(cust.email)}</p></div></div><div id="bookingListBox">${loadingState()}</div>`;
+  $app.innerHTML = `<div class="page-head"><div><h1>Vé của tôi</h1><p class="subtitle">Khách hàng: ${h(currentUser.fullName)}</p></div></div><div id="bookingListBox">${loadingState()}</div>`;
   const box = document.getElementById('bookingListBox');
   try {
-    const list = await api.booking.byCustomer(cust.id);
+    const list = await api.booking.byCustomer();
     if (!list.length) { box.innerHTML = emptyState('🎫', 'Bạn chưa có đơn đặt vé nào.', `<a class="btn" href="#/">Đặt vé ngay</a>`); return; }
     const statusMap = { HOLDING: ['badge-gold', 'Đang giữ ghế'], PAID: ['badge-green', 'Đã thanh toán'], CANCELLED: ['badge-red', 'Đã hủy'], EXPIRED: ['badge-gray', 'Hết hạn'] };
     box.innerHTML = `<div class="booking-list">${list.map((b) => {
@@ -590,7 +680,170 @@ async function viewMyTickets() {
       </div>`;
     }).join('')}</div>`;
     box.querySelectorAll('.booking-list-item').forEach((row) => row.addEventListener('click', () => location.hash = '#/booking/' + row.dataset.id));
+  } catch (err) { box.innerHTML = emptyState('⚠️', h(apiErrMsg(err))); handleAuthError(err); }
+}
+
+/* ================= VIEW: Quầy vé (STAFF/ADMIN) ================= */
+async function viewCounter() {
+  if (counterCustomer) { renderCounterStep2(); return; }
+  renderCounterStep1();
+}
+function renderCounterStep1() {
+  $app.innerHTML = `
+    <div class="page-head"><div><h1>Quầy vé</h1><p class="subtitle">Bước 1 / 2 — chọn khách hàng cho đơn bán tại quầy</p></div></div>
+    <div class="section-card">
+      <button class="btn btn-primary" id="btnPickCust">Chọn / tạo khách hàng</button>
+    </div>`;
+  document.getElementById('btnPickCust').addEventListener('click', async () => {
+    const c = await openCustomerPickerModal();
+    if (!c) return;
+    counterCustomer = c;
+    toast('ok', 'Đã chọn khách hàng ' + c.fullName);
+    renderCounterStep2();
+  });
+}
+async function renderCounterStep2() {
+  $app.innerHTML = `
+    <div class="page-head">
+      <div><h1>Quầy vé</h1><p class="subtitle">Bước 2 / 2 — chọn suất chiếu cho khách <b>${h(counterCustomer.fullName)}</b> (${h(counterCustomer.email)})</p></div>
+      <button type="button" class="btn btn-ghost btn-sm" id="btnChangeCust">← Đổi khách hàng</button>
+    </div>
+    <div class="toolbar">
+      <select id="ctMovie"><option value="">Tất cả phim</option></select>
+      <input id="ctDate" type="date">
+      <button type="button" class="btn btn-sm" id="ctClear">Xóa lọc</button>
+    </div>
+    <div id="ctTableBox">${loadingState()}</div>`;
+  document.getElementById('btnChangeCust').addEventListener('click', () => { counterCustomer = null; renderCounterStep1(); });
+
+  let movies = [];
+  try { movies = await api.movies.list({}); } catch {}
+  const movieSel = document.getElementById('ctMovie');
+  movies.forEach((m) => movieSel.insertAdjacentHTML('beforeend', `<option value="${m.id}">${h(m.title)}</option>`));
+
+  const load = () => loadCounterShowtimes();
+  document.getElementById('ctMovie').addEventListener('change', load);
+  document.getElementById('ctDate').addEventListener('change', load);
+  document.getElementById('ctClear').addEventListener('click', () => {
+    document.getElementById('ctMovie').value = '';
+    document.getElementById('ctDate').value = '';
+    load();
+  });
+  load();
+}
+async function loadCounterShowtimes() {
+  const box = document.getElementById('ctTableBox');
+  if (!box) return;
+  box.innerHTML = loadingState();
+  const params = {
+    movieId: document.getElementById('ctMovie').value || undefined,
+    date: document.getElementById('ctDate').value || undefined,
+    status: 'OPEN',
+  };
+  try {
+    const list = await api.showtimes.list(params);
+    if (!list.length) { box.innerHTML = emptyState('🗓️', 'Không có suất chiếu nào phù hợp.'); return; }
+    box.innerHTML = `<div class="table-wrap"><table>
+      <thead><tr><th>Phim</th><th>Phòng</th><th>Bắt đầu</th><th>Ghế trống</th><th></th></tr></thead>
+      <tbody>${list.map((s) => `
+        <tr data-id="${s.id}" style="cursor:pointer">
+          <td class="wrap"><b>${h(s.movieTitle)}</b></td>
+          <td>${h(s.roomName)}<br><span style="color:var(--text-muted);font-size:.76rem">${h(s.screenType)}</span></td>
+          <td>${fmtDateTime(s.startTime)}</td>
+          <td>${(s.totalSeats ?? 0) - (s.soldSeats ?? 0)}/${s.totalSeats ?? '—'}</td>
+          <td><button type="button" class="btn btn-sm btn-primary" data-pick="${s.id}">Chọn ghế →</button></td>
+        </tr>`).join('')}</tbody></table></div>`;
+    box.querySelectorAll('[data-pick]').forEach((b) => b.addEventListener('click', (e) => {
+      e.stopPropagation();
+      location.hash = '#/seats/' + b.dataset.pick;
+    }));
   } catch (err) { box.innerHTML = emptyState('⚠️', h(apiErrMsg(err))); }
+}
+
+/* ================= VIEW: Check-in vé tại cửa (STAFF/ADMIN) ================= */
+let checkinTicketsCache = [];
+async function viewCheckin() {
+  $app.innerHTML = `
+    <div class="page-head"><div><h1>Check-in vé</h1><p class="subtitle">Chọn suất chiếu để xem danh sách vé và check-in tại cửa</p></div></div>
+    <div class="toolbar">
+      <select id="ciMovie"><option value="">Tất cả phim</option></select>
+      <input id="ciDate" type="date">
+      <select id="ciShowtime"><option value="">— Chọn suất chiếu —</option></select>
+    </div>
+    <div id="ciTicketBox">${emptyState('🚪', 'Chọn một suất chiếu ở trên để xem danh sách vé.')}</div>`;
+
+  const today = new Date();
+  document.getElementById('ciDate').value = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
+
+  let movies = [];
+  try { movies = await api.movies.list({}); } catch {}
+  const movieSel = document.getElementById('ciMovie');
+  movies.forEach((m) => movieSel.insertAdjacentHTML('beforeend', `<option value="${m.id}">${h(m.title)}</option>`));
+
+  const loadShowtimeOptions = async () => {
+    const sel = document.getElementById('ciShowtime');
+    sel.innerHTML = '<option value="">— Chọn suất chiếu —</option>';
+    try {
+      const list = await api.showtimes.list({
+        movieId: document.getElementById('ciMovie').value || undefined,
+        date: document.getElementById('ciDate').value || undefined,
+      });
+      list.forEach((s) => sel.insertAdjacentHTML('beforeend', `<option value="${s.id}">${fmtTime(s.startTime)} · ${h(s.movieTitle)} · ${h(s.roomName)}</option>`));
+    } catch (err) { toast('err', apiErrMsg(err)); }
+    document.getElementById('ciTicketBox').innerHTML = emptyState('🚪', 'Chọn một suất chiếu ở trên để xem danh sách vé.');
+  };
+  document.getElementById('ciMovie').addEventListener('change', loadShowtimeOptions);
+  document.getElementById('ciDate').addEventListener('change', loadShowtimeOptions);
+  document.getElementById('ciShowtime').addEventListener('change', (e) => {
+    if (e.target.value) loadCheckinTickets(e.target.value);
+    else document.getElementById('ciTicketBox').innerHTML = emptyState('🚪', 'Chọn một suất chiếu ở trên để xem danh sách vé.');
+  });
+  loadShowtimeOptions();
+}
+function ticketRowHtml(t) {
+  const checkedIn = !!t.checkedInAt;
+  const bookable = t.status === 'BOOKED' && !checkedIn;
+  let statusBadge;
+  if (checkedIn) statusBadge = `<span class="badge badge-green">✓ Đã vào rạp</span>`;
+  else if (t.status === 'BOOKED') statusBadge = `<span class="badge badge-gold">Chưa vào rạp</span>`;
+  else statusBadge = `<span class="badge badge-gray">${h(t.status)}</span>`;
+  return `<tr data-ticket-row="${t.id}">
+    <td><b>${h(t.seatCode)}</b></td>
+    <td>${h(t.customerName || '—')}</td>
+    <td>#${h(t.bookingId)}</td>
+    <td>${statusBadge}</td>
+    <td>${checkedIn ? fmtDateTime(t.checkedInAt) : '—'}</td>
+    <td>${bookable ? `<button type="button" class="btn btn-sm btn-primary" data-checkin="${t.id}">Check-in</button>` : `<button type="button" class="btn btn-sm" disabled>${checkedIn ? 'Đã check-in' : 'Chưa thanh toán'}</button>`}</td>
+  </tr>`;
+}
+async function loadCheckinTickets(showtimeId) {
+  const box = document.getElementById('ciTicketBox');
+  box.innerHTML = loadingState();
+  try {
+    checkinTicketsCache = await api.showtimes.tickets(showtimeId);
+    if (!checkinTicketsCache.length) { box.innerHTML = emptyState('🎫', 'Suất chiếu này chưa có vé nào.'); return; }
+    box.innerHTML = `<div class="table-wrap"><table>
+      <thead><tr><th>Ghế</th><th>Khách hàng</th><th>Mã đơn</th><th>Trạng thái</th><th>Giờ check-in</th><th>Thao tác</th></tr></thead>
+      <tbody>${checkinTicketsCache.map(ticketRowHtml).join('')}</tbody></table></div>`;
+    wireCheckinButtons();
+  } catch (err) { box.innerHTML = emptyState('⚠️', h(apiErrMsg(err))); handleAuthError(err); }
+}
+function wireCheckinButtons() {
+  document.querySelectorAll('#ciTicketBox [data-checkin]').forEach((b) => b.addEventListener('click', async () => {
+    const ticketId = b.dataset.checkin;
+    b.disabled = true; b.textContent = 'Đang xử lý...';
+    try {
+      await api.tickets.checkin(ticketId);
+      const t = checkinTicketsCache.find((x) => String(x.id) === ticketId);
+      if (t) t.checkedInAt = new Date().toISOString();
+      const tr = document.querySelector(`tr[data-ticket-row="${ticketId}"]`);
+      if (tr && t) tr.outerHTML = ticketRowHtml(t);
+      toast('ok', 'Đã check-in ghế ' + (t ? t.seatCode : ''));
+    } catch (err) {
+      b.disabled = false; b.textContent = 'Check-in';
+      handleAuthError(err);
+    }
+  }));
 }
 
 /* ================= VIEW: Admin — Phim ================= */
@@ -843,4 +1096,70 @@ async function viewAdminRooms() {
         <td><span class="badge ${r.active ? 'badge-green' : 'badge-gray'}">${r.active ? 'Hoạt động' : 'Ngừng'}</span></td>
       </tr>`).join('')}</tbody></table></div>`;
   } catch (err) { box.innerHTML = emptyState('⚠️', h(apiErrMsg(err))); }
+}
+
+/* ================= VIEW: Admin — Nhân viên (chỉ ADMIN) ================= */
+async function viewAdminStaff() {
+  $app.innerHTML = `
+    <div class="page-head"><div><h1>Nhân viên</h1><p class="subtitle">Quản lý tài khoản quản trị &amp; nhân viên quầy vé</p></div>
+      <button class="btn btn-primary" id="btnNewStaff">+ Thêm nhân viên</button></div>
+    <div id="staffTableBox">${loadingState()}</div>`;
+  document.getElementById('btnNewStaff').addEventListener('click', () => openStaffForm(loadAdminStaff));
+  loadAdminStaff();
+}
+async function loadAdminStaff() {
+  const box = document.getElementById('staffTableBox');
+  box.innerHTML = loadingState();
+  try {
+    const list = await api.staff.list();
+    if (!list.length) { box.innerHTML = emptyState('🧑‍💼', 'Chưa có nhân viên nào.'); return; }
+    const roleBadge = { ADMIN: ['badge-gold', 'Quản trị'], STAFF: ['badge-blue', 'Nhân viên'] };
+    box.innerHTML = `<div class="table-wrap"><table>
+      <thead><tr><th>Tên đăng nhập</th><th>Họ tên</th><th>Vai trò</th><th>Ngày tạo</th><th>Thao tác</th></tr></thead>
+      <tbody>${list.map((s) => {
+        const [cls, label] = roleBadge[s.role] || ['badge-gray', s.role];
+        return `<tr>
+          <td><b>${h(s.username)}</b></td>
+          <td>${h(s.fullName)}</td>
+          <td><span class="badge ${cls}">${label}</span></td>
+          <td>${s.createdAt ? fmtDateTime(s.createdAt) : '—'}</td>
+          <td><button class="btn btn-sm btn-danger" data-del="${s.id}">Xóa</button></td>
+        </tr>`;
+      }).join('')}</tbody></table></div>`;
+    box.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', async () => {
+      const ok = await confirmModal('Xóa tài khoản nhân viên này?', 'Xóa');
+      if (!ok) return;
+      try { await api.staff.remove(b.dataset.del); toast('ok', 'Đã xóa nhân viên'); loadAdminStaff(); }
+      catch (err) { handleAuthError(err); }
+    }));
+  } catch (err) { box.innerHTML = emptyState('⚠️', h(apiErrMsg(err))); }
+}
+function openStaffForm(onSaved) {
+  openModal(`
+    <div class="modal-head"><h3>Thêm nhân viên</h3><button class="modal-close" data-close>×</button></div>
+    <div class="modal-body">
+      <form id="staffForm">
+        <div class="field"><label>Tên đăng nhập *</label><input name="username" required maxlength="50"></div>
+        <div class="field"><label>Mật khẩu * (tối thiểu 6 ký tự)</label><input name="password" type="password" required minlength="6"></div>
+        <div class="field"><label>Họ tên *</label><input name="fullName" required maxlength="100"></div>
+        <div class="field"><label>Vai trò *</label><select name="role"><option value="STAFF">Nhân viên</option><option value="ADMIN">Quản trị</option></select></div>
+        <div id="staffFormErr" class="err" style="margin-bottom:10px"></div>
+        <div class="modal-foot" style="padding:0;margin-top:18px">
+          <button type="button" class="btn" data-close>Hủy</button>
+          <button type="submit" class="btn btn-primary">Thêm nhân viên</button>
+        </div>
+      </form>
+    </div>`);
+  $modalRoot.querySelectorAll('[data-close]').forEach((b) => b.addEventListener('click', closeModal));
+  document.getElementById('staffForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fd = new FormData(e.target);
+    const errBox = document.getElementById('staffFormErr');
+    errBox.textContent = '';
+    try {
+      await api.staff.create({ username: fd.get('username'), password: fd.get('password'), fullName: fd.get('fullName'), role: fd.get('role') });
+      toast('ok', 'Đã thêm nhân viên');
+      closeModal(); onSaved();
+    } catch (err) { errBox.textContent = apiErrMsg(err); handleAuthError(err); }
+  });
 }

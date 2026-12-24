@@ -62,6 +62,7 @@ const api = {
     update: (id, payload) => request('PUT', `/showtimes/${id}`, payload),
     cancel: (id) => request('PATCH', `/showtimes/${id}/cancel`),
     remove: (id) => request('DELETE', `/showtimes/${id}`),
+    tickets: (id) => request('GET', `/showtimes/${id}/tickets`),
   },
   // ---- Rooms ----
   rooms: {
@@ -86,6 +87,16 @@ const api = {
     cancel: (id) => request('POST', `/bookings/${id}/cancel`),
     get: (id) => request('GET', `/bookings/${id}`),
     byCustomer: (customerId) => request('GET', '/bookings' + qs({ customerId })),
+  },
+  // ---- Tickets (check-in tại cửa) ----
+  tickets: {
+    checkin: (id) => request('PATCH', `/tickets/${id}/checkin`),
+  },
+  // ---- Staff (quản lý tài khoản nhân viên, chỉ ADMIN) ----
+  staff: {
+    list: () => request('GET', '/staff'),
+    create: (payload) => request('POST', '/staff', payload),
+    remove: (id) => request('DELETE', `/staff/${id}`),
   },
 };
 
