@@ -1,14 +1,17 @@
 package com.nhom.cinema.dto;
 
 import jakarta.validation.constraints.NotEmpty;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 import java.util.List;
 
-/** Yêu cầu giữ ghế: { "customerId": 1, "seats": ["E5", "E6"] } */
+/**
+ * Yêu cầu giữ ghế: { "customerId": 1, "seats": ["E5", "E6"] }
+ * customerId CHỈ bắt buộc khi người gọi là STAFF/ADMIN đặt hộ khách hàng — khách hàng tự đặt
+ * (ROLE_CUSTOMER) có thể bỏ trống hoặc để null, BookingController sẽ tự điền id của chính họ
+ * và bỏ qua giá trị client gửi lên (không được tự xưng là khách hàng khác).
+ */
 public record HoldSeatRequest(
-        @NotNull(message = "customerId là bắt buộc")
         Integer customerId,
 
         @NotEmpty(message = "Phải chọn ít nhất 1 ghế")
