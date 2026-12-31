@@ -5,7 +5,10 @@ Spring Boot 3.3 · Java 17 · PostgreSQL (hoặc MySQL 8) · JDBC PreparedStatem
 ## Chạy dự án
 1. Tạo database `cinema_booking` trong pgAdmin, chạy file `Database/cinema_booking_postgresql.sql`.
    (Dùng MySQL: chạy `Database/cinema_booking.sql`, đổi driver trong `pom.xml` và URL trong `application.properties` theo phần comment.)
-2. Sửa `spring.datasource.username/password` trong `src/main/resources/application.properties`.
+2. Khai báo tài khoản PostgreSQL. Mật khẩu **không** được lưu trong repo: đặt biến môi trường
+   `DB_USERNAME` / `DB_PASSWORD` trước khi chạy (PowerShell: `$env:DB_PASSWORD = "..."`),
+   hoặc sửa trực tiếp 2 dòng `spring.datasource.username/password` trong
+   `src/main/resources/application.properties` khi chạy trên máy cá nhân.
 3. Chạy `mvn spring-boot:run` (hoặc Run `CinemaBookingApplication` trong IntelliJ).
 4. Mở Swagger UI: http://localhost:8081/swagger-ui.html
 5. Postman: import `Documentation/DeTai06_Postman_Tuan2_Tuan3.postman_collection.json`, chạy Run collection.
