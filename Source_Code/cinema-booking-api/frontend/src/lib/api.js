@@ -1,11 +1,7 @@
-/* ============ Lớp gọi API cho CinemaBooking ============
- * Mọi response backend đều bọc dạng:
- *   { success, status, message, data, timestamp }
- * Lỗi cũng trả cùng dạng (success=false) kèm status HTTP tương ứng.
- */
+/* Lớp gọi API cho FOYER. Mọi response backend đều bọc dạng { success, status, message, data, timestamp }. */
 const API_BASE = '/api';
 
-class ApiError extends Error {
+export class ApiError extends Error {
   constructor(status, message, data) {
     super(message || ('Lỗi ' + status));
     this.status = status;
@@ -13,8 +9,18 @@ class ApiError extends Error {
   }
 }
 
+function qs(params) {
+  const parts = [];
+  Object.keys(params || {}).forEach((k) => {
+    const v = params[k];
+    if (v === undefined || v === null || v === '') return;
+    parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(v));
+  });
+  return parts.length ? '?' + parts.join('&') : '';
+}
+
 async function request(method, path, body) {
-  const opts = { method, headers: {} };
+  const opts = { method, headers: {}, credentials: 'include' };
   if (body !== undefined) {
     opts.headers['Content-Type'] = 'application/json';
     opts.body = JSON.stringify(body);
@@ -22,12 +28,12 @@ async function request(method, path, body) {
   let res, json;
   try {
     res = await fetch(API_BASE + path, opts);
-  } catch (e) {
+  } catch {
     throw new ApiError(0, 'Không kết nối được tới server (API có đang chạy ở :8081 không?)', null);
   }
   try {
     json = await res.json();
-  } catch (e) {
+  } catch {
     json = null;
   }
   if (!res.ok || (json && json.success === false)) {
@@ -37,14 +43,22 @@ async function request(method, path, body) {
   return json ? json.data : null;
 }
 
-const api = {
-  // ---- Auth (quản trị) ----
+export function apiErrMsg(e) {
+  if (!(e instanceof ApiError)) return e?.message || 'Có lỗi xảy ra';
+  let msg = e.message;
+  if (e.data && typeof e.data === 'object') {
+    const extra = Object.values(e.data).flat().join(', ');
+    if (extra) msg += ' (' + extra + ')';
+  }
+  return msg;
+}
+
+export const api = {
   auth: {
     login: (username, password) => request('POST', '/auth/login', { username, password }),
     logout: () => request('POST', '/auth/logout'),
     me: () => request('GET', '/auth/me'),
   },
-  // ---- Movies ----
   movies: {
     list: (params = {}) => request('GET', '/movies' + qs(params)),
     get: (id) => request('GET', `/movies/${id}`),
@@ -54,7 +68,6 @@ const api = {
     changeStatus: (id, status) => request('PATCH', `/movies/${id}/status${qs({ status })}`),
     remove: (id) => request('DELETE', `/movies/${id}`),
   },
-  // ---- Showtimes ----
   showtimes: {
     list: (params = {}) => request('GET', '/showtimes' + qs(params)),
     get: (id) => request('GET', `/showtimes/${id}`),
@@ -64,22 +77,20 @@ const api = {
     remove: (id) => request('DELETE', `/showtimes/${id}`),
     tickets: (id) => request('GET', `/showtimes/${id}/tickets`),
   },
-  // ---- Rooms ----
   rooms: {
     list: () => request('GET', '/rooms'),
     get: (id) => request('GET', `/rooms/${id}`),
   },
-  // ---- Genres ----
   genres: {
     list: () => request('GET', '/genres'),
   },
-  // ---- Customers ----
   customers: {
     list: () => request('GET', '/customers'),
     get: (id) => request('GET', `/customers/${id}`),
     create: (payload) => request('POST', '/customers', payload),
+    update: (id, payload) => request('PUT', `/customers/${id}`, payload),
+    remove: (id) => request('DELETE', `/customers/${id}`),
   },
-  // ---- Booking ----
   booking: {
     seatMap: (showtimeId) => request('GET', `/showtimes/${showtimeId}/seats`),
     hold: (showtimeId, payload) => request('POST', `/showtimes/${showtimeId}/hold`, payload),
@@ -88,24 +99,12 @@ const api = {
     get: (id) => request('GET', `/bookings/${id}`),
     byCustomer: (customerId) => request('GET', '/bookings' + qs({ customerId })),
   },
-  // ---- Tickets (check-in tại cửa) ----
   tickets: {
     checkin: (id) => request('PATCH', `/tickets/${id}/checkin`),
   },
-  // ---- Staff (quản lý tài khoản nhân viên, chỉ ADMIN) ----
   staff: {
     list: () => request('GET', '/staff'),
     create: (payload) => request('POST', '/staff', payload),
     remove: (id) => request('DELETE', `/staff/${id}`),
   },
 };
-
-function qs(params) {
-  const parts = [];
-  Object.keys(params).forEach((k) => {
-    const v = params[k];
-    if (v === undefined || v === null || v === '') return;
-    parts.push(encodeURIComponent(k) + '=' + encodeURIComponent(v));
-  });
-  return parts.length ? '?' + parts.join('&') : '';
-}

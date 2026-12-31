@@ -46,20 +46,14 @@ public class BookingController {
 
     @PostMapping("/showtimes/{showtimeId}/hold")
     @Operation(summary = "Chọn & giữ ghế trong 5 phút (tạo đơn HOLDING). Khách hàng tự đặt cho mình; "
-            + "nhân viên/quản trị đặt hộ phải truyền customerId.")
+            + "nhân viên/quản trị bán tại quầy không bắt buộc chọn khách hàng (customerId để trống = khách vãng lai).")
     public ResponseEntity<ApiResponse<Booking>> hold(@PathVariable int showtimeId,
                                                      @Valid @RequestBody HoldSeatRequest req,
                                                      Authentication authentication) {
         Integer ownCustomerId = resolveCustomerId(authentication);
-        HoldSeatRequest effective;
-        if (ownCustomerId != null) {
-            // Khách hàng: luôn đặt cho chính mình, bỏ qua / ghi đè customerId mà client gửi lên.
-            effective = new HoldSeatRequest(ownCustomerId, req.seats());
-        } else {
-            // Nhân viên/quản trị đặt hộ: bắt buộc chỉ định khách hàng.
-            if (req.customerId() == null) throw new BusinessException("Vui lòng chọn khách hàng");
-            effective = req;
-        }
+        // Khách hàng: luôn đặt cho chính mình, bỏ qua / ghi đè customerId mà client gửi lên.
+        // Nhân viên/quản trị: dùng customerId client gửi (có thể null -> bán vé cho khách vãng lai).
+        HoldSeatRequest effective = ownCustomerId != null ? new HoldSeatRequest(ownCustomerId, req.seats()) : req;
         Booking b = bookingService.holdSeats(showtimeId, effective);
         return ResponseEntity.status(HttpStatus.CREATED).body(ApiResponse.created(
                 "Giữ ghế thành công. Vui lòng thanh toán trong " + BookingService.HOLD_MINUTES + " phút.", b));

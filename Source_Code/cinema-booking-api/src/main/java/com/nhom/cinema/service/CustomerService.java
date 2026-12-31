@@ -1,6 +1,7 @@
 package com.nhom.cinema.service;
 
 import com.nhom.cinema.dto.CustomerRequest;
+import com.nhom.cinema.dto.CustomerUpdateRequest;
 import com.nhom.cinema.exception.ResourceNotFoundException;
 import com.nhom.cinema.model.Customer;
 import com.nhom.cinema.repository.CustomerRepository;
@@ -40,5 +41,21 @@ public class CustomerService {
         c.setEmail(req.email().trim().toLowerCase());
         c.setPhone(req.phone().trim());
         return getById(customerRepository.insert(c, passwordEncoder.encode(req.password())));
+    }
+
+    public Customer update(int id, CustomerUpdateRequest req) {
+        getById(id); // ném 404 nếu không tồn tại
+        Customer c = new Customer();
+        c.setId(id);
+        c.setFullName(req.fullName().trim());
+        c.setEmail(req.email().trim().toLowerCase());
+        c.setPhone(req.phone().trim());
+        customerRepository.update(c);
+        return getById(id);
+    }
+
+    public void delete(int id) {
+        getById(id); // ném 404 nếu không tồn tại
+        customerRepository.deleteById(id);
     }
 }

@@ -29,7 +29,7 @@ public class BookingRepository {
           + "r.name AS room_name, sh.start_time, b.status, b.total_amount, b.created_at, "
           + "b.hold_expires_at, b.paid_at "
           + "FROM booking b "
-          + "JOIN customer c  ON c.customer_id = b.customer_id "
+          + "LEFT JOIN customer c ON c.customer_id = b.customer_id "
           + "JOIN showtime sh ON sh.showtime_id = b.showtime_id "
           + "JOIN movie m     ON m.movie_id = sh.movie_id "
           + "JOIN room r      ON r.room_id = sh.room_id";
@@ -47,7 +47,7 @@ public class BookingRepository {
      * Nếu 1 ghế đã bị người khác chèn trước (vi phạm UNIQUE(showtime_id, seat_id))
      * -> rollback toàn bộ, không giữ "nửa vời" một vài ghế.
      */
-    public int createHold(String code, int customerId, int showtimeId, List<SeatInfo> seats,
+    public int createHold(String code, Integer customerId, int showtimeId, List<SeatInfo> seats,
                           BigDecimal total, LocalDateTime now, LocalDateTime expiresAt) {
         String insBooking = "INSERT INTO booking (booking_code, customer_id, showtime_id, status, total_amount, "
                           + "created_at, hold_expires_at) VALUES (?, ?, ?, 'HOLDING', ?, ?, ?)";
@@ -59,7 +59,8 @@ public class BookingRepository {
                 int bookingId;
                 try (PreparedStatement ps = con.prepareStatement(insBooking, Statement.RETURN_GENERATED_KEYS)) {
                     ps.setString(1, code);
-                    ps.setInt(2, customerId);
+                    if (customerId != null) ps.setInt(2, customerId);
+                    else ps.setNull(2, java.sql.Types.INTEGER);
                     ps.setInt(3, showtimeId);
                     ps.setBigDecimal(4, total);
                     ps.setTimestamp(5, Timestamp.valueOf(now));
@@ -200,7 +201,7 @@ public class BookingRepository {
                    + "s.seat_row, s.seat_number, st.code, t.price, t.status, t.checked_in_at "
                    + "FROM ticket t "
                    + "JOIN booking b   ON b.booking_id = t.booking_id "
-                   + "JOIN customer c  ON c.customer_id = b.customer_id "
+                   + "LEFT JOIN customer c ON c.customer_id = b.customer_id "
                    + "JOIN seat s      ON s.seat_id = t.seat_id "
                    + "JOIN seat_type st ON st.seat_type_id = s.seat_type_id "
                    + "WHERE t.showtime_id = ? "
@@ -224,7 +225,7 @@ public class BookingRepository {
                    + "s.seat_row, s.seat_number, st.code, t.price, t.status, t.checked_in_at "
                    + "FROM ticket t "
                    + "JOIN booking b   ON b.booking_id = t.booking_id "
-                   + "JOIN customer c  ON c.customer_id = b.customer_id "
+                   + "LEFT JOIN customer c ON c.customer_id = b.customer_id "
                    + "JOIN seat s      ON s.seat_id = t.seat_id "
                    + "JOIN seat_type st ON st.seat_type_id = s.seat_type_id "
                    + "WHERE t.ticket_id = ?";
@@ -329,7 +330,8 @@ public class BookingRepository {
         Booking b = new Booking();
         b.setId(rs.getInt("booking_id"));
         b.setBookingCode(rs.getString("booking_code"));
-        b.setCustomerId(rs.getInt("customer_id"));
+        int customerId = rs.getInt("customer_id");
+        b.setCustomerId(rs.wasNull() ? null : customerId);
         b.setCustomerName(rs.getString("full_name"));
         b.setShowtimeId(rs.getInt("showtime_id"));
         b.setMovieTitle(rs.getString("title"));

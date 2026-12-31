@@ -1,3 +1,6 @@
 Source_Code/cinema-booking-api/target/
 *.class
 .vscode/
+.impeccable/
+~$*
+*.log

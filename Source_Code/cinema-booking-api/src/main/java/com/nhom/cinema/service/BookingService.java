@@ -108,7 +108,8 @@ public class BookingService {
      *      trường hợp 2 server/2 luồng chèn cùng lúc.
      */
     public Booking holdSeats(int showtimeId, HoldSeatRequest req) {
-        customerService.getById(req.customerId());
+        // customerId null = khách vãng lai bán tại quầy, không gắn tài khoản -> bỏ qua kiểm tra tồn tại.
+        if (req.customerId() != null) customerService.getById(req.customerId());
         Showtime sh = showtimeService.getById(showtimeId);
         LocalDateTime now = LocalDateTime.now();
 

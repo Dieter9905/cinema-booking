@@ -146,7 +146,7 @@ CREATE TABLE customer (
 CREATE TABLE booking (
     booking_id       INT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     booking_code     VARCHAR(20)   NOT NULL UNIQUE,
-    customer_id      INT           NOT NULL,
+    customer_id      INT           NULL,          -- NULL = khách vãng lai (bán tại quầy, không gắn tài khoản)
     showtime_id      INT           NOT NULL,
     status           VARCHAR(20)   NOT NULL DEFAULT 'HOLDING',
     total_amount     NUMERIC(12,0) NOT NULL DEFAULT 0,
@@ -196,16 +196,20 @@ INSERT INTO genre (name) VALUES
  ('Hành động'), ('Hoạt hình'), ('Kinh dị'), ('Tình cảm'), ('Hài'),
  ('Khoa học viễn tưởng'), ('Phiêu lưu'), ('Tâm lý');
 
-INSERT INTO movie (title, description, director, duration_min, age_rating, release_date, status) VALUES
- ('Lật Mặt 8: Vòng Tay Nắng', 'Câu chuyện gia đình xúc động pha hành động.', 'Lý Hải', 135, 'T13', '2026-11-20', 'NOW_SHOWING'),
- ('Biệt Đội Không Gian',      'Hành trình giải cứu trạm vũ trụ.',            'Trần Minh', 128, 'T13', '2026-11-28', 'NOW_SHOWING'),
- ('Ngôi Nhà Trong Hẻm',       'Bí ẩn trong căn nhà cũ giữa Sài Gòn.',        'Ngô Thanh', 102, 'T18', '2026-12-05', 'NOW_SHOWING'),
- ('Mèo Con Phiêu Lưu Ký',     'Chú mèo nhỏ đi tìm đường về nhà.',            'Phạm Hà',    95, 'P',   '2026-12-01', 'NOW_SHOWING'),
- ('Mùa Hoa Năm Ấy',           'Chuyện tình thanh xuân thời sinh viên.',      'Lê Vy',     118, 'T16', '2026-12-25', 'COMING_SOON'),
- ('Cười Xuyên Tết',           'Phim hài Tết của đại gia đình.',              'Đỗ Nam',    110, 'K',   '2027-01-29', 'COMING_SOON');
+INSERT INTO movie (title, description, director, duration_min, age_rating, release_date, poster_url, status) VALUES
+ ('Lật Mặt 8: Vòng Tay Nắng', 'Gia đình nghèo miền Trung vật lộn giữa ước mơ của con và kỳ vọng của cha.', 'Lý Hải',        135, 'T13', '2026-11-20', '/posters/lat-mat-8.jpg',             'NOW_SHOWING'),
+ ('Mai',                      'Chuyện tình đầy nước mắt giữa một tiếp viên massage và chàng nhạc công hàng xóm.', 'Trấn Thành', 131, 'T18', '2026-11-22', '/posters/mai.jpg',                   'NOW_SHOWING'),
+ ('Nhà Bà Nữ',                 'Bà Nữ một mình gánh vác gia đình ba thế hệ đầy mâu thuẫn dịp Tết.', 'Trấn Thành',     115, 'T13', '2026-11-25', '/posters/nha-ba-nu.jpg',             'NOW_SHOWING'),
+ ('Bố Già',                   'Ông Sang và con trai bất đồng vì những toan tính khác nhau trong con hẻm nhỏ Sài Gòn.', 'Trấn Thành, Vũ Ngọc Đãng', 128, 'T13', '2026-11-28', '/posters/bo-gia.jpg',   'NOW_SHOWING'),
+ ('Đào, Phở Và Piano',         'Chuyện tình giữa khói lửa Hà Nội mùa đông 1946, nơi đào, phở và tiếng dương cầm vẫn ngân vang.', 'Phi Tiến Sơn', 100, 'T16', '2026-12-01', '/posters/dao-pho-piano.jpg', 'NOW_SHOWING'),
+ ('Quỷ Cẩu',                   'Một lời nguyền cổ xưa đánh thức con vật đội lốt chó giữa làng quê hẻo lánh.', 'Lưu Thành Luân', 99, 'T18', '2026-12-05', '/posters/quy-cau.jpg',            'NOW_SHOWING'),
+ ('Những Mảnh Ghép Cảm Xúc 2', 'Riley bước vào tuổi dậy thì và phải học cách sống chung với những cảm xúc mới.', 'Kelsey Mann', 96, 'P',   '2026-12-10', '/posters/inside-out-2.jpg',          'NOW_SHOWING'),
+ ('Oppenheimer',              'Hành trình của nhà vật lý dẫn dắt dự án chế tạo bom nguyên tử đầu tiên trên thế giới.', 'Christopher Nolan', 180, 'T16', '2027-01-15', '/posters/oppenheimer.jpg', 'COMING_SOON'),
+ ('Dune: Hành Tinh Cát - Phần Hai', 'Paul Atreides hợp lực cùng người Fremen để trả thù những kẻ đã hủy diệt gia tộc mình.', 'Denis Villeneuve', 166, 'T13', '2027-01-22', '/posters/dune-part-two.jpeg', 'COMING_SOON'),
+ ('Người Nhện: Không Còn Nhà',  'Peter Parker nhờ Doctor Strange xóa ký ức thế giới nhưng vô tình mở ra đa vũ trụ.', 'Jon Watts', 148, 'T13', '2027-01-29', '/posters/spiderman-no-way-home.jpg', 'COMING_SOON');
 
 INSERT INTO movie_genre (movie_id, genre_id) VALUES
- (1,1),(1,8),(2,1),(2,6),(2,7),(3,3),(4,2),(4,7),(5,4),(5,8),(6,5);
+ (1,1),(1,8),(2,4),(2,8),(3,5),(3,8),(4,5),(4,8),(5,8),(5,7),(6,3),(7,2),(7,7),(8,8),(9,6),(9,7),(10,1),(10,6);
 
 INSERT INTO room (name, screen_type, total_rows, seats_per_row) VALUES
  ('Phòng 01', '2D',   8, 10),

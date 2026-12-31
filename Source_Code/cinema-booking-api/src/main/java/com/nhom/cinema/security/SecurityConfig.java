@@ -88,6 +88,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/bookings/*").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/bookings").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/customers", "/api/customers/*").hasAnyRole("ADMIN", "STAFF")
+                .requestMatchers(HttpMethod.PUT, "/api/customers/**").hasRole("ADMIN")
+                .requestMatchers(HttpMethod.DELETE, "/api/customers/**").hasRole("ADMIN")
                 .anyRequest().permitAll()
             )
             .exceptionHandling(e -> e

@@ -1,6 +1,6 @@
-# Cinema Booking REST API – Đề tài 6 (Tuần 1 → Tuần 3)
+# Cinema Booking – Đề tài 6 (REST API + Web Client)
 
-Spring Boot 3.3 · Java 17 · PostgreSQL (hoặc MySQL 8) · JDBC PreparedStatement · Swagger (springdoc 2.6)
+Spring Boot 3.3 · Java 17 · PostgreSQL (hoặc MySQL 8) · JDBC PreparedStatement · Spring Security (BCrypt, session) · Swagger (springdoc 2.6) · Frontend React 19 + Vite + React Router
 
 ## Chạy dự án
 1. Tạo database `cinema_booking` trong pgAdmin, chạy file `Database/cinema_booking_postgresql.sql`.
@@ -15,13 +15,27 @@ Spring Boot 3.3 · Java 17 · PostgreSQL (hoặc MySQL 8) · JDBC PreparedStatem
 ```
 com.nhom.cinema
 ├── config/        OpenApiConfig (thông tin Swagger)
+├── security/      SecurityConfig – phân quyền ADMIN / STAFF / CUSTOMER, BCrypt, UserDetailsService
 ├── common/        ApiResponse<T> – lớp bọc phản hồi Generic
 ├── exception/     ResourceNotFound(404), ShowtimeConflict(409), Business(400), GlobalExceptionHandler
-├── model/         Movie, Genre, Room, Showtime, MovieStatus, ShowtimeStatus
-├── dto/           MovieRequest, ShowtimeRequest (record + Bean Validation)
+├── model/         Movie, Genre, Room, Showtime, Customer, Booking, Ticket, StaffAccount, StaffRole, các Enum
+├── dto/           MovieRequest, ShowtimeRequest, LoginRequest, AuthInfo, CustomerRequest,
+│                  CustomerUpdateRequest, StaffAccountRequest, HoldSeatRequest (record + Bean Validation)
 ├── repository/    JDBC thuần: DataSource + PreparedStatement (+ Transaction, Batch)
 ├── service/       Nghiệp vụ: kiểm tra trùng lịch phòng, tự tính giờ kết thúc...
 └── controller/    REST endpoint
+```
+
+Frontend nằm ở `frontend/` (React + Vite); bản build (`npm run build`) được chép sang
+`src/main/resources/static/` nên chạy `mvn spring-boot:run` là có luôn giao diện tại http://localhost:8081.
+
+```
+frontend/src
+├── pages/         Home, MovieDetail, Seats, BookingDetail, MyTickets, Counter, Checkin, NotFound
+│   └── admin/     AdminMovies, AdminShowtimes, AdminRooms, AdminCustomers, AdminStaff (+ các form modal)
+├── components/    Shell (layout + nav theo vai trò), AuthModal, Modal, ProtectedRoute, States, Icon
+├── context/       AuthContext (phiên đăng nhập), ToastContext, ConfirmContext
+└── lib/           api.js (fetch + credentials), format.js
 ```
 
 ## Endpoint Tuần 2
@@ -79,3 +93,50 @@ POST /api/showtimes
 - Chốt chặn CSDL: `UNIQUE(showtime_id, seat_id)` + JDBC Transaction (rollback cả đơn nếu 1 ghế bị trùng).
 - Giữ ghế 5 phút: `HoldExpiryScheduler` (@Scheduled 30 giây) xóa vé & chuyển đơn sang EXPIRED;
   thanh toán đơn quá hạn → **410 Gone**.
+
+
+## Đăng nhập & phân quyền (3 vai trò)
+Xác thực bằng **session cookie** (`POST /api/auth/login`), mật khẩu băm **BCrypt**.
+Tài khoản nhân viên nằm ở bảng `staff_account`, tài khoản khách hàng dùng chính `customer.email` + `password_hash`.
+
+Tài khoản mẫu trong seed data:
+
+| Tài khoản | Mật khẩu | Vai trò |
+|---|---|---|
+| `admin` | `Admin@123` | ADMIN |
+| `nhanvien` | `Staff@123` | STAFF |
+| email khách tự đăng ký (`POST /api/customers`) | do khách đặt | CUSTOMER |
+
+| Vai trò | Được làm gì |
+|---|---|
+| **ADMIN** | Toàn quyền: CRUD phim / suất chiếu, quản lý tài khoản nhân viên, sửa & xóa khách hàng, mọi việc của STAFF |
+| **STAFF** | Quầy vé: tra cứu khách hàng, giữ/thanh toán/hủy vé hộ khách hoặc bán cho khách vãng lai, soát vé tại cửa |
+| **CUSTOMER** | Tự đặt – thanh toán – hủy – xem vé của **chính mình** |
+| Khách chưa đăng nhập | Xem phim, suất chiếu, phòng, thể loại, sơ đồ ghế; tự đăng ký tài khoản |
+
+| Method | URL | Mô tả | Quyền |
+|---|---|---|---|
+| POST | /api/auth/login | Đăng nhập `{ "username": "admin", "password": "Admin@123" }` | công khai |
+| POST | /api/auth/logout | Đăng xuất, hủy session | đã đăng nhập |
+| GET | /api/auth/me | Thông tin phiên hiện tại (`AuthInfo`: username, fullName, role) | đã đăng nhập |
+| GET/POST/DELETE | /api/staff, /api/staff/{id} | Quản lý tài khoản nhân viên | ADMIN |
+| PUT | /api/customers/{id} | Cập nhật thông tin khách hàng | ADMIN |
+| DELETE | /api/customers/{id} | Xóa khách hàng (chặn nếu đã có đơn) | ADMIN |
+| GET | /api/customers, /api/customers/{id} | Danh sách / chi tiết khách hàng | ADMIN, STAFF |
+| PATCH | /api/tickets/{id}/checkin | Soát vé (check-in) tại cửa | ADMIN, STAFF |
+| GET | /api/showtimes/{id}/tickets | Danh sách vé đã bán của suất chiếu | ADMIN, STAFF |
+
+Quy ước lỗi: chưa đăng nhập → **401**, sai vai trò → **403**, đụng đơn của người khác → **403**
+(tất cả đều trả về cùng khuôn `ApiResponse`).
+
+## Bán vé tại quầy (khách vãng lai)
+- `POST /api/showtimes/{id}/hold` với vai trò **CUSTOMER**: `customerId` client gửi lên bị **bỏ qua** –
+  hệ thống luôn ghi đè bằng id của chính người đang đăng nhập.
+- Với vai trò **STAFF/ADMIN**: `customerId` là **tùy chọn**. Để trống = bán cho **khách vãng lai**
+  (`booking.customer_id` là `NULL`), đúng với tình huống mua vé trực tiếp tại quầy không cần khai báo thông tin.
+- Vì vậy `booking.customer_id` cho phép `NULL`, và mọi truy vấn đơn/vé dùng `LEFT JOIN customer`.
+
+## Dữ liệu mẫu
+Seed data gồm **10 phim thật** (Lật Mặt 8, Mai, Nhà Bà Nữ, Bố Già, Đào Phở Và Piano, Quỷ Cẩu,
+Những Mảnh Ghép Cảm Xúc 2, Oppenheimer, Dune 2, Người Nhện: Không Còn Nhà) kèm **poster thật**
+đặt trong `src/main/resources/static/posters/` và tham chiếu qua cột `movie.poster_url`.

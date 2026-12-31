@@ -104,6 +104,36 @@ public class CustomerRepository {
         }
     }
 
+    public void update(Customer c) {
+        String sql = "UPDATE customer SET full_name = ?, email = ?, phone = ? WHERE customer_id = ?";
+        try (Connection con = dataSource.getConnection();
+             PreparedStatement ps = con.prepareStatement(sql)) {
+            ps.setString(1, c.getFullName());
+            ps.setString(2, c.getEmail());
+            ps.setString(3, c.getPhone());
+            ps.setInt(4, c.getId());
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            if (e.getSQLState() != null && e.getSQLState().startsWith("23")) {
+                throw new BusinessException("Email hoặc số điện thoại đã được đăng ký.");
+            }
+            throw new DataAccessFailureException("Lỗi cập nhật khách hàng id = " + c.getId(), e);
+        }
+    }
+
+    public void deleteById(int id) {
+        try (Connection con = dataSource.getConnection();
+             PreparedStatement ps = con.prepareStatement("DELETE FROM customer WHERE customer_id = ?")) {
+            ps.setInt(1, id);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            if (e.getSQLState() != null && e.getSQLState().startsWith("23")) {
+                throw new BusinessException("Không thể xóa khách hàng đã có đơn đặt vé.");
+            }
+            throw new DataAccessFailureException("Lỗi xóa khách hàng id = " + id, e);
+        }
+    }
+
     private Customer mapRow(ResultSet rs) throws SQLException {
         Customer c = new Customer();
         c.setId(rs.getInt("customer_id"));
