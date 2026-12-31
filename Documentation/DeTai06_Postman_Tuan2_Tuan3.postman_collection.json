@@ -1036,7 +1036,7 @@
             },
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"fullName\": \"Phạm Thu Hà\",\n  \"email\": \"ha{{randNo}}@gmail.com\",\n  \"phone\": \"09{{randNo}}\"\n}"
+              "raw": "{\n  \"fullName\": \"Phạm Thu Hà\",\n  \"email\": \"ha{{randNo}}@gmail.com\",\n  \"phone\": \"09{{randNo}}\",\n  \"password\": \"Khach@123\"\n}"
             }
           },
           "event": [
